@@ -3,19 +3,16 @@ import { useGuidance, type ControlGates } from "./guidance";
 import { CompletionPanel } from "./Completion";
 import { useEffect, useState, type SubmitEvent } from "react";
 
-import {
-  api,
-  errorMessage,
-  type Account,
-  type Project,
-  request,
-} from "./api/client";
+import { api, errorMessage, type Account, type Project } from "./api/client";
 
 import { Field, Notice, PageTitle } from "./components";
 import { ContractorCard } from "./ContractorCard";
 import { ActorLabel } from "./Participants";
 
-import type { components } from "./api/schema";
+import {
+  ContractorRegistry,
+  type ContractorRegistryItem,
+} from "./ContractorRegistry";
 import { Preparation } from "./Preparation";
 import { StageList } from "./Stages";
 const date = (value: string) =>
@@ -320,7 +317,7 @@ export function ProjectDetail({
               onChanged={setProject}
             />
           ) : (
-            <section className="panel">
+            <section className="panel contractor-assign-panel">
               <h2>Подрядчик</h2>
               {account.id === project.customerId ? (
                 <AssignContractor id={project.id} onAssigned={setProject} />
@@ -333,7 +330,12 @@ export function ProjectDetail({
         <ControlGatesPanel state={guidance} />
         {project.processMode !== "PROPOSAL_REQUIRED" &&
           account.id === project.customerId && (
-            <section className="panel">
+            <section
+              className="panel"
+              id="preparation-title"
+              tabIndex={-1}
+              aria-label="Подготовка строительства"
+            >
               <h2>Участок и ипотека</h2>
               <Notice>
                 В карточке прежнего процесса нет черновика заявки. Проверка
@@ -388,100 +390,96 @@ function AssignContractor({
   onAssigned: (project: Project) => void;
 }>) {
   const [email, setEmail] = useState("");
-  const [confirm, setConfirm] = useState(false);
-  const [preview, setPreview] = useState<
-    components["schemas"]["ContractorPreview"] | null
-  >(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showRegistry, setShowRegistry] = useState(false);
+
+  async function selectFromRegistry(contractor: ContractorRegistryItem) {
+    setEmail(contractor.email);
+    setShowRegistry(false);
+    setBusy(true);
+    setError("");
+    try {
+      const assigned = await api.assign(id, { email: contractor.email });
+      onAssigned(assigned);
+    } catch (error_) {
+      setError(errorMessage(error_));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (!confirm) {
-      setBusy(true);
-      setError("");
-      try {
-        setPreview(
-          await request<components["schemas"]["ContractorPreview"]>(
-            `/projects/${id}/contractor-preview?email=${encodeURIComponent(email.trim())}`,
-          ),
-        );
-        setConfirm(true);
-      } catch (error_) {
-        setError(errorMessage(error_));
-      } finally {
-        setBusy(false);
-      }
+    const clean = email.trim();
+    if (!clean) {
+      setError("Укажите email подрядчика");
       return;
     }
     setBusy(true);
     setError("");
     try {
-      onAssigned(await api.assign(id, { email }));
+      const assigned = await api.assign(id, { email: clean });
+      onAssigned(assigned);
     } catch (error_) {
       setError(errorMessage(error_));
-      setConfirm(false);
     } finally {
       setBusy(false);
     }
   }
-  function assignLabel() {
-    if (busy) {
-      return "Назначаем…";
-    }
-    if (confirm) {
-      return "Подтвердить назначение";
-    }
-    return "Назначить подрядчика";
-  }
+
   return (
     <>
       <p>
-        Дайте подрядчику доступ по email его зарегистрированного аккаунта. В
-        карточке может быть один подрядчик.
+        Назначьте подрядчика, зарегистрированного в сервисе и заполнившего
+        профиль организации. Демо-профили из реестра синтетические и могут не
+        соответствовать реальному аккаунту.
       </p>
-      {error && <Notice error>{error}</Notice>}
-      <form onSubmit={submit} aria-busy={busy}>
+      <form
+        onSubmit={submit}
+        aria-busy={busy}
+        className="contractor-invite-form"
+      >
         <Field
           id="contractor-email"
           label="Email подрядчика"
+          hint="Назначить можно аккаунт с заполненным профилем организации"
           type="email"
           required
           maxLength={320}
           value={email}
-          readOnly={confirm}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setError("");
+          }}
           error={error || undefined}
         />
-        {confirm && (
-          <Notice>
-            Открыть доступ для{" "}
-            <strong>{preview?.organization.displayName}</strong>?{" "}
-            {preview && (
-              <>
-                <span>ИНН {preview.organization.inn}</span>
-                <ActorLabel snapshot={preview.primaryContact} />
-              </>
-            )}
-            Основной контакт: {email.trim().toLowerCase()}. Проверьте реквизиты:
-            заменить подрядчика в этой карточке нельзя.
-          </Notice>
-        )}
         <div className="form-actions">
           <button type="submit" className="button primary" disabled={busy}>
-            {assignLabel()}
+            {busy ? "Назначаем…" : "Назначить подрядчика"}
           </button>
-          {confirm && (
-            <button
-              className="button secondary"
-              type="button"
-              disabled={busy}
-              onClick={() => setConfirm(false)}
-            >
-              Изменить email
-            </button>
-          )}
+          <button
+            type="button"
+            className="button secondary"
+            disabled={busy}
+            onClick={() => setShowRegistry((v) => !v)}
+          >
+            {showRegistry
+              ? "Скрыть реестр подрядчиков"
+              : "Выбрать из реестра подрядчиков"}
+          </button>
         </div>
       </form>
+      {showRegistry && (
+        <div className="embedded-registry-wrap">
+          <ContractorRegistry
+            embedded
+            onSelectContractor={(contractor) =>
+              void selectFromRegistry(contractor)
+            }
+          />
+        </div>
+      )}
     </>
   );
 }

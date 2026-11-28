@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Auth } from "./Auth";
 import { CreateProject, ProjectDetail, ProjectList } from "./Projects";
+import { ContractorDetailPage } from "./ContractorRegistry";
 import { api, ApiError, request } from "./api/client";
 
 vi.mock("./api/client", async (importOriginal) => {
@@ -153,14 +154,34 @@ describe("Формы и состояния первой итерации", () =>
     await user.click(
       screen.getByRole("button", { name: "Назначить подрядчика" }),
     );
-    expect(api.assign).not.toHaveBeenCalled();
-    await user.click(
-      screen.getByRole("button", { name: "Подтвердить назначение" }),
-    );
-    await screen.findByRole("alert");
+    expect(api.assign).toHaveBeenCalledWith(project.id, {
+      email: "missing@example.test",
+    });
+    expect(
+      await screen.findByText("Подрядчик с таким email не зарегистрирован"),
+    ).toBeTruthy();
     expect(
       (screen.getByLabelText("Email подрядчика") as HTMLInputElement).value,
     ).toBe("missing@example.test");
+  });
+  it("показывает демо-данные профиля и скрывает назначение от подрядчика", async () => {
+    render(
+      <ContractorDetailPage
+        contractorId="selstroydom"
+        authenticated
+        canAssign={false}
+      />,
+    );
+    expect(
+      await screen.findByText(/контакты и объекты являются синтетическими/),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Назначить подрядчика в карточку дома может заказчик/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByLabelText("Выберите ваш объект для назначения подрядчика"),
+    ).toBeNull();
+    expect(api.list).not.toHaveBeenCalled();
   });
   it("объясняет подрядчику пустой список и позволяет повторить загрузку после ошибки", async () => {
     vi.mocked(api.list)
