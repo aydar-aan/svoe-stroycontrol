@@ -17,6 +17,8 @@ vi.mock("./api/client", async (importOriginal) => {
       list: vi.fn(),
       get: vi.fn(),
       create: vi.fn(),
+      updateProject: vi.fn(),
+      deleteProject: vi.fn(),
       assign: vi.fn(),
       listStages: vi.fn(),
     },
@@ -199,5 +201,40 @@ describe("Формы и состояния первой итерации", () =>
       ),
     );
     expect(screen.queryByRole("link", { name: /Создать/ })).toBeNull();
+  });
+  it("разрешает редактировать и удалять объект до назначения подрядчика и запрещает после назначения", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.list).mockResolvedValue([
+      project,
+      {
+        ...project,
+        id: "assigned-project",
+        name: "Дом с подрядчиком",
+        contractorId: "builder",
+      },
+    ]);
+    vi.mocked(api.updateProject).mockResolvedValue({
+      ...project,
+      name: "Дом обновлённый",
+      address: "Новый адрес",
+    });
+    vi.mocked(api.deleteProject).mockResolvedValue(undefined);
+    render(<ProjectList account={owner} />);
+    await screen.findByText("Дом");
+    await screen.findByText("Дом с подрядчиком");
+    expect(screen.getAllByRole("button", { name: "Редактировать" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Удалить" })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Редактировать" }));
+    const nameInput = screen.getByLabelText("Название дома");
+    await user.clear(nameInput);
+    await user.type(nameInput, "Дом обновлённый");
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    expect(await screen.findByText("Дом обновлённый")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Удалить" }));
+    await user.click(
+      screen.getByRole("button", { name: "Подтвердить удаление" }),
+    );
+    expect(api.deleteProject).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Дом обновлённый")).toBeNull();
   });
 });

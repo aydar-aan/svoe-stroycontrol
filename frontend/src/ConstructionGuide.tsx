@@ -64,7 +64,30 @@ function Point({
           {point.action.label}
         </a>
       ) : (
-        point.target && <a href={gateLink(point.target)}>Посмотреть сведения</a>
+        point.target && (
+          <a
+            href={gateLink(point.target)}
+            onClick={() => {
+              if (
+                point.target?.section === "PROJECT" &&
+                point.target.stageId === null
+              ) {
+                const targetEl =
+                  document.querySelector<HTMLElement>("#preparation-title");
+                if (targetEl) {
+                  targetEl.tabIndex = -1;
+                  targetEl.scrollIntoView?.({
+                    behavior: "smooth",
+                    block: "center",
+                  });
+                  targetEl.focus({ preventScroll: true });
+                }
+              }
+            }}
+          >
+            Посмотреть сведения
+          </a>
+        )
       )}
     </article>
   );

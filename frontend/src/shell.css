@@ -850,13 +850,20 @@ dd {
   width: 100%;
   height: 48px;
   min-height: 48px;
-  padding: 10px 12px;
-  border: 1px solid #9eada0;
+  padding: 10px 40px 10px 14px;
+  border: 1px solid #899c8b;
   border-radius: 8px;
   color: #203b2a;
-  background: white;
+  background-color: #ffffff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23203b2a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px 16px;
+  appearance: none;
+  -webkit-appearance: none;
   font: inherit;
   box-sizing: border-box;
+  cursor: pointer;
 }
 fieldset {
   border: 1px solid #d7e1d2;
@@ -2888,11 +2895,6 @@ fieldset.journal-filters {
 .ecosystem-location:hover {
   text-decoration: underline;
 }
-.svoe-selo-wordmark > span {
-  margin-left: 10px;
-  padding-left: 10px;
-  border-left: 1px solid #9ba1a5;
-}
 .svoe-selo-footer-top {
   align-items: flex-start;
   gap: 28px;
@@ -2942,6 +2944,63 @@ fieldset.journal-filters {
   flex-wrap: wrap;
   gap: 10px 18px;
   max-width: 540px;
+}
+
+/* Редактирование и удаление объекта до назначения подрядчика. */
+.project-card-link,
+.object-icon-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.card-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.icon-action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #cbd8c6;
+  background: #ffffff;
+  color: #245336;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.icon-action-btn:hover {
+  background: #eef4e7;
+  border-color: #31633c;
+}
+.icon-action-btn.danger {
+  color: #8c2323;
+  border-color: #e4c1c1;
+}
+.icon-action-btn.danger:hover {
+  background: #fdf2f2;
+  border-color: #b84a4a;
+}
+.object-info-dl > div:last-child {
+  border-bottom: 0;
+}
+.project-inline-edit,
+.project-delete-confirm {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #dce5df;
+}
+.danger-solid {
+  background: #9e2828 !important;
+  border-color: #9e2828 !important;
 }
 .reviews-list {
   display: grid;
