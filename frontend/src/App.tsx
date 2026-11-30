@@ -1,10 +1,14 @@
+import { ConstructionActionsIndicator } from "./ConstructionGuide";
+import { useTargetFocus } from "./guidance";
 import { BrandMark } from "./BrandMark";
+import { EcosystemNavigation, SiteFooter } from "./SiteChrome";
 import { useEffect, useState, useRef } from "react";
 import { api, ApiError, errorMessage, type Account } from "./api/client";
 
 import { Profile } from "./Profile";
 import { Auth } from "./Auth";
 import { Notice } from "./components";
+import { ContractorDetailPage, ContractorRegistry } from "./ContractorRegistry";
 import { CreateProject, ProjectDetail, ProjectList } from "./Projects";
 import { StageDetail } from "./Stages";
 
@@ -113,9 +117,25 @@ export function App() {
       setLoggingOut(false);
     }
   }
-  const detail = /^\/projects\/([^/?]+)(\?created)?$/.exec(route);
-  const stageRoute = /^\/projects\/([^/?]+)\/stages\/([^/?]+)$/.exec(route);
+  useTargetFocus(route);
+  const routePath = route.split("?")[0];
+  const routeParams = new URLSearchParams(route.split("?")[1] ?? "");
+  const detail = /^\/projects\/([^/?]+)$/.exec(routePath);
+  const stageRoute = /^\/projects\/([^/?]+)\/stages\/([^/?]+)$/.exec(routePath);
+  const contractorDetail = /^\/contractors\/([^/?]+)$/.exec(routePath);
   function renderPage() {
+    if (contractorDetail) {
+      return (
+        <ContractorDetailPage
+          contractorId={contractorDetail[1]}
+          authenticated={Boolean(account)}
+          canAssign={account?.role === "CUSTOMER"}
+        />
+      );
+    }
+    if (routePath === "/contractors") {
+      return <ContractorRegistry />;
+    }
     if (loading) {
       return <Notice>Проверяем сессию…</Notice>;
     }
@@ -162,7 +182,7 @@ export function App() {
           key={detail[1]}
           id={detail[1]}
           account={account}
-          created={Boolean(detail[2])}
+          created={routeParams.has("created")}
         />
       );
     }
@@ -187,25 +207,19 @@ export function App() {
       >
         <div className="header-inner">
           <div className="brand-suite">
+            <BrandMark />
             <a
-              className="brand"
-              href="#/projects"
-              aria-label="СВОЁ СтройКонтроль — мои объекты"
+              className="button ecosystem-catalog"
+              href="https://svoe-selo.ru/rural-mortgage"
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              <span className="brand-mark" aria-hidden="true">
-                ⌂
-              </span>
-              <span>
-                <strong>СВОЁ</strong>
-                <span>СтройКонтроль</span>
-              </span>
+              Сельская ипотека от 0,1%
             </a>
-            <div className="header-bank-mark">
-              <BrandMark />
-            </div>
           </div>
           {account ? (
             <div className="account-bar">
+              <ConstructionActionsIndicator key={account.id} />
               <div>
                 <a
                   className="account-email profile-link"
@@ -236,9 +250,16 @@ export function App() {
               </button>
             </div>
           ) : (
-            <span className="header-caption">Дом начинается с доверия</span>
+            <a
+              className="button secondary"
+              href="#/projects"
+              onClick={() => document.getElementById("email")?.focus()}
+            >
+              Личный кабинет
+            </a>
           )}
         </div>
+        <EcosystemNavigation />
       </header>
       <main
         id="main-content"
@@ -262,6 +283,7 @@ export function App() {
         )}
         {renderPage()}
       </main>
+      <SiteFooter inert={profileRequired || undefined} />
       {profileRequired && account && (
         <dialog
           open
