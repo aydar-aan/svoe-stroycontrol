@@ -156,6 +156,7 @@ export function FinancingPlanning(props: Readonly<Props>) {
     dirty,
     editable,
     onExample,
+    onSaveDraft,
     onFieldErrors,
   } = props;
   const [data, setData] = useState<Plan | null>(null);
@@ -168,12 +169,20 @@ export function FinancingPlanning(props: Readonly<Props>) {
   const [deposit, setDeposit] = useState(20);
   const [years, setYears] = useState(20);
   const [joint, setJoint] = useState(false);
+  const [selectedCadastre, setSelectedCadastre] = useState(
+    cadastralNumber?.trim() ?? "",
+  );
 
   // Поля формы «Проверьте соответствие требованиям сельской ипотеки» (Своё Село)
   const [employerCategory, setEmployerCategory] = useState<string>("apk");
   const [employerName, setEmployerName] = useState("АО «Агрофирма Сокуры»");
   const [employerInn, setEmployerInn] = useState("1624012345");
-  const [regionId, setRegionId] = useState<string>("tatarstan");
+  const [regionId, setRegionId] = useState<string>(() => {
+    const cad = cadastralNumber?.trim();
+    if (cad === "31:15:1203001:88") return "belgorod";
+    if (cad === "50:21:0040112:105") return "moscow_region";
+    return "tatarstan";
+  });
   const [district, setDistrict] = useState("Лаишевский муниципальный район");
   const [settlement, setSettlement] = useState("село Сокуры");
   const [settlementType, setSettlementType] = useState<"rural" | "anchor" | "city">("rural");
@@ -212,6 +221,20 @@ export function FinancingPlanning(props: Readonly<Props>) {
     };
   }, [projectId, requestVersion, attempt]);
 
+  useEffect(() => {
+    const trimmed = cadastralNumber?.trim() ?? "";
+    setSelectedCadastre(trimmed);
+    if (trimmed === "31:15:1203001:88") {
+      setRegionId("belgorod");
+    } else if (trimmed === "50:21:0040112:105") {
+      setRegionId("moscow_region");
+    } else if (trimmed === "16:24:070801:412") {
+      setRegionId((prev) =>
+        prev === "belgorod" || prev === "moscow_region" ? "tatarstan" : prev,
+      );
+    }
+  }, [cadastralNumber]);
+
   const calculation = data?.calculation;
   useEffect(() => {
     if (!calculation) return;
@@ -227,7 +250,10 @@ export function FinancingPlanning(props: Readonly<Props>) {
     if (found) {
       setDistrict(found.district);
       setSettlement(found.settlement);
+      setSelectedCadastre(found.cadastre);
       onExample(found.cadastre);
+      setSavedNotice("");
+      setError("");
     }
   }
 
@@ -297,16 +323,16 @@ export function FinancingPlanning(props: Readonly<Props>) {
   }
 
   const check = data?.plotCheck;
-  const currentNumber = cadastralNumber?.trim();
+  const selectedRegion =
+    regionOptions.find((r) => r.id === regionId) ?? regionOptions[0];
+  const currentNumber = (selectedCadastre || cadastralNumber || "").trim();
   const checkCurrent =
     !!check &&
-    data?.plotCheckCurrent &&
+    !!data?.plotCheckCurrent &&
     check.cadastralNumber === currentNumber;
   const canEdit = editable && (data ? !!data.editable : true);
   const canCalculate = checkCurrent && check.status === "ELIGIBLE";
 
-  const selectedRegion =
-    regionOptions.find((r) => r.id === regionId) ?? regionOptions[0];
   const selectedEmployer =
     employerCategories.find((c) => c.id === employerCategory) ??
     employerCategories[0];
@@ -325,7 +351,8 @@ export function FinancingPlanning(props: Readonly<Props>) {
   const overallConditionsEligible =
     territoryEligible && employerEligible && landEligible;
 
-  const rate = check?.rate ?? selectedRegion.rate ?? 3;
+  const rate =
+    (checkCurrent ? check?.rate : null) ?? selectedRegion.rate ?? 3;
   const principal = cost * (1 - deposit / 100);
   const limit = joint ? 12000000 : 6000000;
   const minRshbDepositAmount = Math.ceil(cost * 0.3001);
@@ -546,15 +573,57 @@ export function FinancingPlanning(props: Readonly<Props>) {
           </div>
         </div>
 
-        <div className="form-actions">
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => setEligibilityChecked(true)}
-          >
-            Проверить соответствие условиям
-          </button>
+        <div className="plot-check-start">
+          <div>
+            <span className="hint">Номер из заявки на строительство</span>
+            <p className="plot-number">
+              {currentNumber || "Кадастровый номер пока не указан"}
+            </p>
+          </div>
+          <div className="form-actions">
+            {canEdit && (
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy || dirty}
+                onClick={() => {
+                  setEligibilityChecked(true);
+                  void command("plot-checks");
+                }}
+              >
+                {busy ? "Сохраняем…" : "Проверить участок"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setEligibilityChecked(true)}
+            >
+              Проверить соответствие условиям
+            </button>
+          </div>
         </div>
+        {canEdit && dirty && (
+          <Notice>
+            В заявке есть несохранённые изменения. Сохраните черновик перед
+            проверкой или расчётом.{" "}
+            <button
+              type="button"
+              className="text-button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onSaveDraft();
+                } finally {
+                  if (active.current) setBusy(false);
+                }
+              }}
+            >
+              Сохранить черновик для проверки
+            </button>
+          </Notice>
+        )}
 
         {eligibilityChecked && (
           <div

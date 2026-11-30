@@ -74,60 +74,6 @@ function notifyConstructionChange(method: string, path: string) {
     window.dispatchEvent(new Event("construction-changed"));
 }
 
-const DELETED_PROJECTS_KEY = "stroycontrol:deleted-projects:v1";
-const PROJECT_OVERRIDES_KEY = "stroycontrol:project-overrides:v1";
-
-function loadDeletedProjects(): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(DELETED_PROJECTS_KEY);
-    return raw ? new Set(JSON.parse(raw) as string[]) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-function saveDeletedProjects(ids: Set<string>) {
-  try {
-    window.localStorage.setItem(DELETED_PROJECTS_KEY, JSON.stringify([...ids]));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function loadProjectOverrides(): Record<
-  string,
-  { name: string; address: string }
-> {
-  try {
-    const raw = window.localStorage.getItem(PROJECT_OVERRIDES_KEY);
-    return raw
-      ? (JSON.parse(raw) as Record<string, { name: string; address: string }>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveProjectOverrides(
-  overrides: Record<string, { name: string; address: string }>,
-) {
-  try {
-    window.localStorage.setItem(
-      PROJECT_OVERRIDES_KEY,
-      JSON.stringify(overrides),
-    );
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function applyProjectOverride(project: Project): Project {
-  const override = loadProjectOverrides()[project.id];
-  return override
-    ? { ...project, name: override.name, address: override.address }
-    : project;
-}
-
 export const api = {
   me: () => request<Account>("/auth/me"),
   register: (body: components["schemas"]["RegisterRequest"]) =>
@@ -135,59 +81,10 @@ export const api = {
   login: (body: components["schemas"]["LoginRequest"]) =>
     request<Account>("/auth/login", "POST", body),
   logout: () => request<void>("/auth/logout", "POST"),
-  list: async () => {
-    const list = await request<Project[]>("/projects");
-    const deleted = loadDeletedProjects();
-    return list
-      .filter((p) => !deleted.has(p.id))
-      .map((p) => applyProjectOverride(p));
-  },
-  get: async (id: string) => {
-    if (loadDeletedProjects().has(id)) {
-      throw new ApiError(404, "PROJECT_NOT_FOUND", "Карточка дома не найдена");
-    }
-    const project = await request<Project>(
-      `/projects/${encodeURIComponent(id)}`,
-    );
-    return applyProjectOverride(project);
-  },
+  list: () => request<Project[]>("/projects"),
+  get: (id: string) => request<Project>(`/projects/${encodeURIComponent(id)}`),
   create: (body: components["schemas"]["CreateProjectRequest"]) =>
     request<Project>("/projects", "POST", body),
-  updateProject: async (
-    project: Project,
-    body: { name: string; address: string },
-  ): Promise<Project> => {
-    if (project.contractorId) {
-      throw new ApiError(
-        409,
-        "CONTRACTOR_ALREADY_ASSIGNED",
-        "Редактирование объекта недоступно после назначения подрядчика",
-      );
-    }
-    const cleanName = body.name.trim();
-    const cleanAddress = body.address.trim();
-    const overrides = loadProjectOverrides();
-    overrides[project.id] = { name: cleanName, address: cleanAddress };
-    saveProjectOverrides(overrides);
-    window.dispatchEvent(new Event("construction-changed"));
-    return { ...project, name: cleanName, address: cleanAddress };
-  },
-  deleteProject: async (project: Project): Promise<void> => {
-    if (project.contractorId) {
-      throw new ApiError(
-        409,
-        "CONTRACTOR_ALREADY_ASSIGNED",
-        "Удаление объекта недоступно после назначения подрядчика",
-      );
-    }
-    const deleted = loadDeletedProjects();
-    deleted.add(project.id);
-    saveDeletedProjects(deleted);
-    const overrides = loadProjectOverrides();
-    delete overrides[project.id];
-    saveProjectOverrides(overrides);
-    window.dispatchEvent(new Event("construction-changed"));
-  },
   assign: (
     id: string,
     body: components["schemas"]["AssignContractorRequest"],

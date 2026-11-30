@@ -81,40 +81,68 @@ afterEach(() => {
 beforeEach(() => vi.mocked(request).mockResolvedValue(empty));
 
 describe("Участок и предварительная ипотека", () => {
-  it("открывает форму проверки условий и калькулятор при выборе сельской ипотеки", async () => {
-    vi.mocked(request).mockResolvedValueOnce(checked);
+  it("проверяет сохранённую заявку и показывает серверный результат", async () => {
+    const user = userEvent.setup();
+    vi.mocked(request)
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce(checked);
     render(<FinancingPlanning {...props()} />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Проверить участок",
+      }),
+    );
     expect(
       await screen.findByRole("heading", { name: "Подходит по демопроверке" }),
     ).toBeTruthy();
+    expect(request).toHaveBeenLastCalledWith(
+      "/projects/house/financing-planning/plot-checks",
+      "POST",
+      {
+        requestVersion: 1,
+        planningVersion: 0,
+        idempotencyKey: expect.any(String),
+      },
+    );
     expect(
       screen.getByRole("heading", { name: "Рассчитайте платёж" }),
     ).toBeTruthy();
   });
-  it("при смене региона в форме условий обновляет территорию и пример участка", async () => {
+  it("при несохранённой форме предлагает явно сохранить черновик и обновляет ставку при смене региона", async () => {
     const user = userEvent.setup(),
       p = props();
+    vi.mocked(request).mockResolvedValueOnce(checked);
     render(<FinancingPlanning {...p} dirty />);
-    await user.selectOptions(
-      screen.getByLabelText("Регион"),
-      "belgorod",
+    const button = await screen.findByRole("button", {
+      name: "Проверить участок",
+    });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    await user.click(
+      screen.getByRole("button", { name: "Сохранить черновик для проверки" }),
     );
+    expect(p.onSaveDraft).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("Демоставка 3%").length).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByLabelText("Регион"), "belgorod");
     expect(p.onExample).toHaveBeenCalledWith("31:15:1203001:88");
+    expect(await screen.findByText("Демоставка 0.1%")).toBeTruthy();
+    expect(
+      screen.getByText(/Этот результат относится к прежнему номеру участка/),
+    ).toBeTruthy();
   });
-  it("проверяет ограничения при выборе региона-исключения", async () => {
+  it("ошибка формата связана с существующим полем заявки и не вызывает POST", async () => {
     const user = userEvent.setup(),
       p = props();
     render(<FinancingPlanning {...p} cadastralNumber="bad" />);
-    await user.selectOptions(
-      screen.getByLabelText("Регион"),
-      "moscow_region",
-    );
     await user.click(
-      screen.getByRole("button", { name: "Проверить соответствие условиям" }),
+      await screen.findByRole("button", {
+        name: "Проверить участок",
+      }),
     );
-    expect(
-      await screen.findByText(/Обнаружены ограничения по условиям программы/),
-    ).toBeTruthy();
+    expect(p.onFieldErrors).toHaveBeenCalledWith({
+      cadastralNumber: expect.stringContaining("Введите номер"),
+    });
+    expect(request).toHaveBeenCalledTimes(1);
   });
   it("после технического сбоя повторяет сохранение расчёта с тем же ключом и параметрами", async () => {
     const user = userEvent.setup();

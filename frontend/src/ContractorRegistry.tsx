@@ -1,6 +1,8 @@
 import { useEffect, useState, type SubmitEvent } from "react";
-import { api, errorMessage, type Project } from "./api/client";
+import { api, errorMessage, request, type Project } from "./api/client";
+import type { components } from "./api/schema";
 import { Field, Notice, PageTitle } from "./components";
+import { ActorLabel } from "./Participants";
 
 export type CompletedObject = {
   id: string;
@@ -597,6 +599,9 @@ export function ContractorDetailPage({
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [assignBusy, setAssignBusy] = useState(false);
   const [assignError, setAssignError] = useState("");
+  const [assignPreview, setAssignPreview] = useState<
+    components["schemas"]["ContractorPreview"] | null
+  >(null);
 
   useEffect(() => {
     if (!canAssign) return;
@@ -766,7 +771,12 @@ export function ContractorDetailPage({
                 <select
                   id="assign-project-select"
                   value={selectedProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  disabled={assignBusy}
+                  onChange={(e) => {
+                    setSelectedProjectId(e.target.value);
+                    setAssignPreview(null);
+                    setAssignError("");
+                  }}
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -775,27 +785,64 @@ export function ContractorDetailPage({
                   ))}
                 </select>
               </div>
-              <button
-                type="button"
-                className="button primary"
-                disabled={assignBusy || !selectedProjectId}
-                onClick={async () => {
-                  setAssignBusy(true);
-                  setAssignError("");
-                  try {
-                    await api.assign(selectedProjectId, { email: item.email });
-                    window.location.hash = `/projects/${selectedProjectId}`;
-                  } catch (e) {
-                    setAssignError(errorMessage(e));
-                  } finally {
-                    setAssignBusy(false);
-                  }
-                }}
-              >
-                {assignBusy
-                  ? "Назначаем…"
-                  : `Назначить ${item.name} в выбранный объект`}
-              </button>
+              {assignPreview && (
+                <Notice>
+                  Открыть доступ для{" "}
+                  <strong>{assignPreview.organization.displayName}</strong>?{" "}
+                  <span>ИНН {assignPreview.organization.inn}</span>
+                  <ActorLabel snapshot={assignPreview.primaryContact} />
+                  Основной контакт: {item.email}. Проверьте реквизиты: заменить
+                  подрядчика в этой карточке нельзя.
+                </Notice>
+              )}
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={assignBusy || !selectedProjectId}
+                  onClick={async () => {
+                    setAssignBusy(true);
+                    setAssignError("");
+                    try {
+                      if (!assignPreview) {
+                        setAssignPreview(
+                          await request<
+                            components["schemas"]["ContractorPreview"]
+                          >(
+                            `/projects/${selectedProjectId}/contractor-preview?email=${encodeURIComponent(item.email)}`,
+                          ),
+                        );
+                        return;
+                      }
+                      await api.assign(selectedProjectId, {
+                        email: item.email,
+                      });
+                      window.location.hash = `/projects/${selectedProjectId}`;
+                    } catch (e) {
+                      setAssignError(errorMessage(e));
+                      setAssignPreview(null);
+                    } finally {
+                      setAssignBusy(false);
+                    }
+                  }}
+                >
+                  {assignBusy
+                    ? "Назначаем…"
+                    : assignPreview
+                      ? "Подтвердить назначение"
+                      : `Назначить ${item.name} в выбранный объект`}
+                </button>
+                {assignPreview && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={assignBusy}
+                    onClick={() => setAssignPreview(null)}
+                  >
+                    Отмена
+                  </button>
+                )}
+              </div>
             </div>
           ) : canAssign ? (
             <div className="form-actions">

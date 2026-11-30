@@ -17,8 +17,6 @@ vi.mock("./api/client", async (importOriginal) => {
       list: vi.fn(),
       get: vi.fn(),
       create: vi.fn(),
-      updateProject: vi.fn(),
-      deleteProject: vi.fn(),
       assign: vi.fn(),
       listStages: vi.fn(),
     },
@@ -156,15 +154,80 @@ describe("Формы и состояния первой итерации", () =>
     await user.click(
       screen.getByRole("button", { name: "Назначить подрядчика" }),
     );
-    expect(api.assign).toHaveBeenCalledWith(project.id, {
-      email: "missing@example.test",
-    });
-    expect(
-      await screen.findByText("Подрядчик с таким email не зарегистрирован"),
-    ).toBeTruthy();
+    expect(api.assign).not.toHaveBeenCalled();
+    expect(await screen.findByText(/ИНН 9000000014/)).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Подтвердить назначение" }),
+    );
+    await screen.findByRole("alert");
     expect(
       (screen.getByLabelText("Email подрядчика") as HTMLInputElement).value,
     ).toBe("missing@example.test");
+  });
+  it("при выборе подрядчика из реестра показывает реквизиты и ждёт подтверждения", async () => {
+    vi.mocked(api.get).mockResolvedValue(project);
+    vi.mocked(request).mockImplementation(async (path) => {
+      if (path.endsWith("/control-gates"))
+        return {
+          projectId: project.id,
+          computedAt: "2026-11-27T00:00:00Z",
+          completedAt: null,
+          groups: [],
+          primaryPointId: null,
+          actionablePointCount: 0,
+        };
+      if (path.endsWith("/construction-profile"))
+        return {
+          projectId: project.id,
+          areaM2: null,
+          floors: null,
+          wallMaterial: null,
+          foundationType: null,
+          roofType: null,
+          plannedFinish: null,
+          desiredFinish: null,
+          sources: {},
+        };
+      return {
+        organization: {
+          id: "org-1",
+          displayName: "СельСтройДом",
+          inn: "7707083893",
+        },
+        primaryContact: {
+          accountId: "builder",
+          displayName: "Рустам Ахметов",
+          globalRole: "CONTRACTOR",
+          organizationId: "org-1",
+          organizationName: "СельСтройДом",
+          position: "Генеральный директор",
+          capturedAt: null,
+          legacy: false,
+        },
+      };
+    });
+    vi.mocked(api.assign).mockResolvedValue({
+      ...project,
+      contractorId: "builder",
+    });
+    const user = userEvent.setup();
+    render(<ProjectDetail id={project.id} account={owner} created={false} />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Выбрать из реестра подрядчиков",
+      }),
+    );
+    await user.click(
+      screen.getAllByRole("button", { name: "Выбрать" })[0],
+    );
+    expect(api.assign).not.toHaveBeenCalled();
+    expect(await screen.findByText(/ИНН 7707083893/)).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Подтвердить назначение" }),
+    );
+    expect(api.assign).toHaveBeenCalledWith(project.id, {
+      email: "builder@example.test",
+    });
   });
   it("показывает демо-данные профиля и скрывает назначение от подрядчика", async () => {
     render(
@@ -201,40 +264,5 @@ describe("Формы и состояния первой итерации", () =>
       ),
     );
     expect(screen.queryByRole("link", { name: /Создать/ })).toBeNull();
-  });
-  it("разрешает редактировать и удалять объект до назначения подрядчика и запрещает после назначения", async () => {
-    const user = userEvent.setup();
-    vi.mocked(api.list).mockResolvedValue([
-      project,
-      {
-        ...project,
-        id: "assigned-project",
-        name: "Дом с подрядчиком",
-        contractorId: "builder",
-      },
-    ]);
-    vi.mocked(api.updateProject).mockResolvedValue({
-      ...project,
-      name: "Дом обновлённый",
-      address: "Новый адрес",
-    });
-    vi.mocked(api.deleteProject).mockResolvedValue(undefined);
-    render(<ProjectList account={owner} />);
-    await screen.findByText("Дом");
-    await screen.findByText("Дом с подрядчиком");
-    expect(screen.getAllByRole("button", { name: "Редактировать" })).toHaveLength(1);
-    expect(screen.getAllByRole("button", { name: "Удалить" })).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "Редактировать" }));
-    const nameInput = screen.getByLabelText("Название дома");
-    await user.clear(nameInput);
-    await user.type(nameInput, "Дом обновлённый");
-    await user.click(screen.getByRole("button", { name: "Сохранить" }));
-    expect(await screen.findByText("Дом обновлённый")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Удалить" }));
-    await user.click(
-      screen.getByRole("button", { name: "Подтвердить удаление" }),
-    );
-    expect(api.deleteProject).toHaveBeenCalledOnce();
-    expect(screen.queryByText("Дом обновлённый")).toBeNull();
   });
 });
